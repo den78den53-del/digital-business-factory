@@ -7,6 +7,7 @@ from .importer import parse_csv
 from .rules import evaluate_deal, deal_score
 from .summary import build_dashboard
 from .letters import draft_letter
+from .theme import CSS
 
 E = html.escape
 PRIO_RU = {"high":"высокий","medium":"средний","low":"низкий"}
@@ -16,18 +17,11 @@ STATUS_RU = {"new":"новая","qualified":"подходит","rejected":"не 
 def page(title, body):
     nav = "".join(f'<a href="{h}">{t}</a>' for h,t in [("/","Обзор"),("/deals","Сделки"),("/upload","Импорт"),("/leads","Охота за клиентами")])
     return f"""<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{E(title)}</title><style>
-body{{font-family:system-ui,Arial;margin:0;background:#f5f6f8;color:#1c2330}}
-nav{{background:#1c2330;padding:12px 24px}}nav a{{color:#fff;margin-right:20px;text-decoration:none}}
-main{{max-width:1100px;margin:24px auto;padding:0 16px}}
-.cards{{display:flex;gap:12px;flex-wrap:wrap}}.card{{background:#fff;padding:14px 18px;border-radius:8px;min-width:150px}}
-.card b{{display:block;font-size:22px}}table{{width:100%;border-collapse:collapse;background:#fff}}
-td,th{{padding:8px 10px;border-bottom:1px solid #e5e7eb;text-align:left;font-size:14px}}
-.high{{color:#b42318;font-weight:600}}.medium{{color:#b54708}}.low{{color:#667085}}
-.box{{background:#fff;padding:14px;border-radius:8px;margin:12px 0}}
-textarea,input,select{{width:100%;padding:6px;box-sizing:border-box;margin:3px 0}}button{{padding:7px 14px;cursor:pointer}}
-.warn{{background:#fff4e5;padding:10px;border-radius:8px}}
-</style></head><body><nav>{nav}</nav><main>{body}</main></body></html>"""
+<title>{E(title)}</title><style>{CSS}</style></head><body>
+<header><div class="bar"><span class="brand"><i></i>Sales Intelligence</span><nav>{nav}</nav></div></header>
+<main>{body}</main>
+<script>const p=location.pathname;document.querySelectorAll('nav a').forEach(a=>{{const h=a.pathname;if(h===p||(h==='/deals'&&p.startsWith('/deal'))||(h!=='/'&&h!=='/deals'&&p.startsWith(h)))a.classList.add('on')}})</script>
+</body></html>"""
 
 def money(x): return f"{x:,.0f} ₽".replace(",", " ")
 
@@ -76,9 +70,9 @@ class App(BaseHTTPRequestHandler):
         deals=db.load_deals(self.conn)
         if not deals: return page("Обзор","<h1>Обзор</h1><p>Данных нет. <a href='/upload'>Загрузите CSV</a>.</p>")
         r=build_dashboard(deals,date.today())
-        cards="".join(f"<div class='card'>{t}<b>{v}</b></div>" for t,v in [("Активные сделки",r["active"]),("Воронка",money(r["pipeline"])),
-            ("Средний чек",money(r["avg"])),("Сделок с риском",r["risky_count"]),("Сумма под риском",money(r["risky_amount"]))])
-        rows="".join(f"<tr><td><a href='/deal/{E(urllib.parse.quote(d['id']))}'>{E(d['company'])}</a></td><td>{E(d['manager'])}</td><td>{money(d['amount'])}</td><td>{score}</td><td>{E('; '.join(s.title for s in sig[:2]))}</td></tr>" for score,d,sig in r["top"])
+        cards="".join(f"<div class='card {c}'><span>{t}</span><b>{v}</b></div>" for t,v,c in [("Активные сделки",r["active"],""),("Воронка",money(r["pipeline"]),""),
+            ("Средний чек",money(r["avg"]),""),("Сделок с риском",r["risky_count"],"danger"),("Сумма под риском",money(r["risky_amount"]),"danger")])
+        rows="".join(f"<tr><td><a href='/deal/{E(urllib.parse.quote(d['id']))}'>{E(d['company'])}</a></td><td>{E(d['manager'])}</td><td>{money(d['amount'])}</td><td><span class='pill'>{score}</span></td><td>{E('; '.join(s.title for s in sig[:2]))}</td></tr>" for score,d,sig in r["top"])
         mg="".join(f"<tr><td>{E(m)}</td><td>{v['deals']}</td><td>{money(v['amount'])}</td><td>{v['risky']}</td></tr>" for m,v in sorted(r["by_manager"].items()))
         return page("Обзор",f"<h1>Обзор</h1><div class='cards'>{cards}</div><h2>Требуют внимания</h2><table><tr><th>Компания</th><th>Менеджер</th><th>Сумма</th><th>Баллы</th><th>Сигналы</th></tr>{rows}</table><h2>По менеджерам</h2><table><tr><th>Менеджер</th><th>Сделок</th><th>Сумма</th><th>С риском</th></tr>{mg}</table>")
 
@@ -86,7 +80,7 @@ class App(BaseHTTPRequestHandler):
         rows=""
         for d in db.load_deals(self.conn):
             sig=evaluate_deal(d,date.today())
-            rows+=f"<tr><td><a href='/deal/{E(urllib.parse.quote(d['id']))}'>{E(d['company'])}</a></td><td>{E(d['stage'])}</td><td>{E(d['manager'])}</td><td>{money(d['amount'])}</td><td>{deal_score(sig)}</td></tr>"
+            rows+=f"<tr><td><a href='/deal/{E(urllib.parse.quote(d['id']))}'>{E(d['company'])}</a></td><td>{E(d['stage'])}</td><td>{E(d['manager'])}</td><td>{money(d['amount'])}</td><td><span class='pill'>{deal_score(sig)}</span></td></tr>"
         return page("Сделки",f"<h1>Сделки</h1><table><tr><th>Компания</th><th>Этап</th><th>Менеджер</th><th>Сумма</th><th>Баллы риска</th></tr>{rows}</table>")
 
     def deal_card(self,i):
@@ -99,13 +93,13 @@ class App(BaseHTTPRequestHandler):
         blocks=""
         for s in sig:
             facts="".join(f"<li>{E(x)}</li>" for x in s.facts)
-            blocks+=f"""<div class='box'><b class='{s.priority}'>{E(s.title)}</b> · приоритет: {PRIO_RU[s.priority]} · уверенность: {E(s.confidence)}<ul>{facts}</ul>
+            blocks+=f"""<div class='box {s.priority}'><span class='badge {s.priority}'>{E(s.title)}</span> · приоритет: {PRIO_RU[s.priority]} · уверенность: {E(s.confidence)}<ul>{facts}</ul>
 <p>Возможное последствие: {E(s.consequence)}<br>Рекомендация: {E(s.action)}</p>
 <form method=post action=/action><input type=hidden name=deal_id value="{E(d['id'])}"><input type=hidden name=code value="{s.code}">
-<input name=note placeholder="комментарий"><button name=action value=accepted>Принять</button> <button name=action value=rejected>Отклонить</button> <button name=action value=done>Выполнено</button></form>
+<input name=note placeholder="комментарий"><button name=action value=accepted>Принять</button> <button class=ghost name=action value=rejected>Отклонить</button> <button class=ok name=action value=done>Выполнено</button></form>
 <details><summary>Черновик письма</summary><pre>{E(draft_letter(d,s.code))}</pre></details></div>"""
         hist="".join(f"<tr><td>{E(a['created'])}</td><td>{E(a['code'])}</td><td>{E(a['action'])}</td><td>{E(a['note'] or '')}</td></tr>" for a in db.actions_for(self.conn,d["id"]))
-        return page(d["company"],f"<h1>{E(d['company'])}</h1><table>{info}</table><h2>Сигналы</h2>{blocks or '<p>Сигналов нет.</p>'}<h2>Журнал решений</h2><table>{hist}</table>")
+        return page(d["company"],f"<h1>{E(d['company'])}</h1><table class='info'>{info}</table><h2>Сигналы</h2>{blocks or '<p>Сигналов нет.</p>'}<h2>Журнал решений</h2><table>{hist}</table>")
 
     def upload_form(self,msg="",errs=()):
         e="".join(f"<li>{E(x)}</li>" for x in errs[:30])
