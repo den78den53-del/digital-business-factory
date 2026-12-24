@@ -27,3 +27,6 @@ def test_import_missing_cols():
     deals,err=parse_csv("id;company\n1;A\n"); assert not deals and "обязательных" in err[0]
 def test_dashboard():
     r=build_dashboard([base(),base(id="2",next_action_date=None)],T); assert r["active"]==2 and r["risky_count"]==1
+def test_dashboard_skips_closed_russian_statuses():
+    r=build_dashboard([base(),base(id="2",status="Закрыта"),base(id="3",status="Проиграна")],T)
+    assert r["active"]==1 and r["pipeline"]==100

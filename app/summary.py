@@ -1,7 +1,7 @@
 from collections import defaultdict
-from .rules import evaluate_deal, deal_score
+from .rules import CLOSED_STATUSES, evaluate_deal, deal_score
 def build_dashboard(deals, today, cfg=None):
-    active=[d for d in deals if d.get("status") not in ("won","lost")]
+    active=[d for d in deals if d.get("status") not in CLOSED_STATUSES]
     risky, by_mgr = [], defaultdict(lambda: {"deals":0,"amount":0.0,"risky":0})
     for d in active:
         sig=evaluate_deal(d,today,cfg)
