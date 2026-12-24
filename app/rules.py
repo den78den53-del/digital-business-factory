@@ -26,13 +26,15 @@ class Signal:
     confidence: str        # высокая / средняя / низкая (гипотеза на основе данных)
     data_gaps: list = field(default_factory=list)
 
+CLOSED_STATUSES = ("won", "lost", "Закрыта", "Проиграна")
+
 def _days(a, b):
     return (a - b).days
 
 def evaluate_deal(deal, today, cfg=None):
     cfg = {**DEFAULT_CONFIG, **(cfg or {})}
     out = []
-    if deal.get("status") in ("won", "lost", "Закрыта", "Проиграна"):
+    if deal.get("status") in CLOSED_STATUSES:
         return out
     did = deal["id"]
     last = deal.get("last_contact")
